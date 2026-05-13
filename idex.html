@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Promoter Dashboard | النظام المتكامل</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Firebase SDKs -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap');
+        body { font-family: 'Tajawal', sans-serif; transition: all 0.3s; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+
+    <!-- 1. واجهة تسجيل الدخول -->
+    <div id="auth-section" class="flex items-center justify-center min-h-screen p-4">
+        <div class="bg-slate-900 p-8 rounded-3xl shadow-2xl w-full max-w-md border border-slate-800">
+            <h2 id="auth-title" class="text-3xl font-bold text-center mb-8 bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">تسجيل الدخول</h2>
+            
+            <div class="space-y-4">
+                <input type="text" id="username" placeholder="اسم المستخدم (للتسجيل فقط)" class="hidden w-full p-4 rounded-xl bg-slate-800 border border-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                <input type="email" id="email" placeholder="البريد الإلكتروني" class="w-full p-4 rounded-xl bg-slate-800 border border-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                <input type="password" id="password" placeholder="كلمة المرور" class="w-full p-4 rounded-xl bg-slate-800 border border-slate-700 focus:ring-2 focus:ring-blue-500 outline-none">
+                
+                <button onclick="handleAuth()" id="auth-btn" class="w-full bg-blue-600 hover:bg-blue-500 py-4 rounded-xl font-bold shadow-lg shadow-blue-900/20 transition-all">دخول</button>
+                
+                <p class="text-center text-slate-400">
+                    <span id="auth-switch-text">ليس لديك حساب؟</span>
+                    <button onclick="toggleAuthMode()" id="auth-switch-btn" class="text-blue-400 hover:underline">إنشاء حساب جديد</button>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. واجهة الداشبورد (المستخدم) -->
+    <div id="dashboard-section" class="hidden">
+        <nav class="bg-slate-900 p-4 border-b border-slate-800 flex justify-between items-center px-8">
+            <span class="text-xl font-bold text-blue-400">Promoter Dashboard</span>
+            <div class="flex items-center gap-4">
+                <span id="user-display-name" class="hidden md:inline">...</span>
+                <button onclick="logout()" class="bg-red-500/10 text-red-500 px-4 py-2 rounded-lg border border-red-500/20 hover:bg-red-500 hover:text-white transition">خروج</button>
+            </div>
+        </nav>
+
+        <main class="p-4 md:p-8 max-w-6xl mx-auto">
+            <!-- Stats -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800">
+                    <p class="text-slate-400 mb-1">الأرباح الحالية</p>
+                    <h3 id="stat-balance" class="text-3xl font-bold text-emerald-400">$0.00</h3>
+                </div>
+                <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800">
+                    <p class="text-slate-400 mb-1">الإحالات</p>
+                    <h3 id="stat-refs" class="text-3xl font-bold text-blue-400">0</h3>
+                </div>
+                <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800">
+                    <p class="text-slate-400 mb-1">الستريك اليومي</p>
+                    <h3 id="stat-streak" class="text-3xl font-bold text-orange-400">🔥 1 يوم</h3>
+                </div>
+            </div>
+
+            <!-- Referral Link -->
+            <div class="bg-slate-900 p-8 rounded-2xl border border-slate-800 mb-8 text-center">
+                <h4 class="text-lg mb-4">رابط الترويج الخاص بك</h4>
+                <div class="flex max-w-lg mx-auto bg-slate-950 border border-slate-700 rounded-xl overflow-hidden">
+                    <input type="text" id="ref-link" readonly value="..." class="bg-transparent p-4 flex-1 outline-none text-center">
+                    <button onclick="copyRef()" class="bg-blue-600 px-6 hover:bg-blue-500 transition">نسخ</button>
+                </div>
+            </div>
+
+            <!-- Withdraw Section -->
+            <div class="bg-slate-900 p-8 rounded-2xl border border-slate-800">
+                <h4 class="text-xl font-bold mb-6">طلب سحب الأرباح</h4>
+                <div class="grid md:grid-cols-2 gap-4">
+                    <input type="number" id="withdraw-amount" placeholder="المبلغ (الأدنى $20)" class="p-4 rounded-xl bg-slate-800 border border-slate-700 outline-none">
+                    <select id="withdraw-method" class="p-4 rounded-xl bg-slate-800 border border-slate-700 outline-none">
+                        <option value="USDT">USDT (TRC20)</option>
+                        <option value="ZainCash">ZainCash</option>
+                        <option value="PayPal">PayPal</option>
+                    </select>
+                    <button onclick="requestWithdrawal()" class="md:col-span-2 bg-emerald-600 hover:bg-emerald-500 py-4 rounded-xl font-bold transition">إرسال طلب السحب</button>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // --- الإعدادات ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyCnkJf-6sAeRJpm34yXLmklLwSxM-GJvUc",
+            authDomain: "my-dash-c78e3.firebaseapp.com",
+            projectId: "my-dash-c78e3",
+            storageBucket: "my-dash-c78e3.firebasestorage.app",
+            messagingSenderId: "137154835768",
+            appId: "1:137154835768:web:7f396782de1300f9bdfdcd"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const db = firebase.database();
+
+        let isLoginMode = true;
+
+        // --- التبديل بين الدخول والتسجيل ---
+        function toggleAuthMode() {
+            isLoginMode = !isLoginMode;
+            document.getElementById('username').classList.toggle('hidden', isLoginMode);
+            document.getElementById('auth-title').innerText = isLoginMode ? "تسجيل الدخول" : "إنشاء حساب";
+            document.getElementById('auth-btn').innerText = isLoginMode ? "دخول" : "تسجيل";
+            document.getElementById('auth-switch-text').innerText = isLoginMode ? "ليس لديك حساب؟" : "لديك حساب بالفعل؟";
+        }
+
+        // --- إدارة الجلسة (Login/Signup) ---
+        async function handleAuth() {
+            const email = document.getElementById('email').value;
+            const pass = document.getElementById('password').value;
+            const user = document.getElementById('username').value;
+
+            try {
+                if (isLoginMode) {
+                    await auth.signInWithEmailAndPassword(email, pass);
+                } else {
+                    const res = await auth.createUserWithEmailAndPassword(email, pass);
+                    await db.ref('users/' + res.user.uid).set({
+                        username: user,
+                        balance: 0.00,
+                        referrals: 0,
+                        streak: 1,
+                        role: 'user',
+                        uid: res.user.uid
+                    });
+                }
+            } catch (e) { alert(e.message); }
+        }
+
+        // --- مراقبة حالة المستخدم ---
+        auth.onAuthStateChanged(user => {
+            if (user) {
+                document.getElementById('auth-section').classList.add('hidden');
+                document.getElementById('dashboard-section').classList.remove('hidden');
+                loadUserData(user.uid);
+            } else {
+                document.getElementById('auth-section').classList.remove('hidden');
+                document.getElementById('dashboard-section').classList.add('hidden');
+            }
+        });
+
+        // --- جلب البيانات وعرضها ---
+        function loadUserData(uid) {
+            db.ref('users/' + uid).on('value', snap => {
+                const data = snap.val();
+                if (!data) return;
+                document.getElementById('user-display-name').innerText = data.username;
+                document.getElementById('stat-balance').innerText = `$${data.balance.toFixed(2)}`;
+                document.getElementById('stat-refs').innerText = data.referrals;
+                document.getElementById('stat-streak').innerText = `🔥 ${data.streak} يوم`;
+                document.getElementById('ref-link').value = `https://site.com/join?ref=${uid}`;
+            });
+        }
+
+        function copyRef() {
+            const copyText = document.getElementById("ref-link");
+            copyText.select();
+            document.execCommand("copy");
+            alert("تم نسخ الرابط!");
+        }
+
+        function logout() { auth.signOut(); }
+    </script>
+</body>
+</html>
